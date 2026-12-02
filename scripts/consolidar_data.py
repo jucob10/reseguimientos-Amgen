@@ -830,7 +830,7 @@ def _hoja_tabla(wb, df: pd.DataFrame, hoja: str, color_encabezado: str,
 
     if len(df) and n:
         ref = f"A1:{get_column_letter(n)}{len(df) + 1}"
-        tabla = Table(displayName=hoja, ref=ref, autoFilter=AutoFilter(ref=ref),
+        tabla = Table(displayName=re.sub(r"\W", "_", hoja), ref=ref, autoFilter=AutoFilter(ref=ref),
                       tableColumns=[TableColumn(id=i + 1, name=c) for i, c in enumerate(columnas)])
         tabla.tableStyleInfo = TableStyleInfo(name="TableStyleLight9", showRowStripes=True)
         with warnings.catch_warnings():

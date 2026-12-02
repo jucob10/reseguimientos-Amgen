@@ -34,6 +34,22 @@ pip install -r scripts/requirements.txt
 El Excel trae tres hojas: **Resumen** (por validación y por persona), **Reseguimientos**
 (una fila por paciente + columnas de validación) y **Hallazgos** (un registro por error).
 
+## Cruce con asignación
+
+Después de procesar, el botón **Cruzar con asignación** une el resultado con la base de
+asignación de enfermeros (un caso por enfermero y por mes) usando el número de caso. Aparecen
+filtros de **año, mes, programa** (de BD pacientes) y **enfermero(a) asignado**, el informe por
+enfermero y el Excel del cruce. La lógica está en [scripts/asignacion.py](scripts/asignacion.py).
+
+La base va publicada con la página pero **cifrada** (`data/asignacion.enc`, AES-GCM con
+contraseña), porque el repositorio y la página son públicos. La página pide la contraseña una
+vez por sesión.
+
+**Actualizar la base (cada mes):** ejecutar `actualizar_asignacion.bat`. Lee
+`OneDrive - SOULMEDICAL LTDA\Amgen\1.PACIENTES 360\1.Reportes\Base Asignación Enfermeros - Actualizado.xlsx`
+(hoja *Datos*), pide la contraseña, la cifra y ofrece subirla a GitHub; Vercel la publica en
+1-2 minutos. Si el archivo cambia de lugar, pasar la ruta: `actualizar_asignacion.bat "C:\ruta\archivo.xlsx"`.
+
 ## Compartir la página
 
 Los archivos contienen datos de pacientes: publicarla solo en la red interna o en un servidor

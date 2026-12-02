@@ -17,6 +17,7 @@ import pandas as pd
 import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).parent / "scripts"))
+import asignacion as asg      # noqa: E402
 import consolidar_data as cd  # noqa: E402
 import validaciones as val    # noqa: E402
 
@@ -221,6 +222,9 @@ if st.button("Procesar", type="primary", disabled=not listo, width="stretch"):
         reporte["excel"] = cd.exportar_excel(reporte)
         barra.progress(1.0, text="Listo")
         st.session_state["reporte"] = reporte
+        # Un análisis nuevo invalida el cruce anterior
+        for clave in ("cruce", "excel_cruce"):
+            st.session_state.pop(clave, None)
     except ValueError as e:
         barra.empty()
         st.error(f"No se pudo procesar: {e}. Revisa que subiste cada archivo en su casilla.")
@@ -340,3 +344,144 @@ with tab_cons:
         df_c = df_c[df_c[val.COL_N_HALLAZGOS].fillna(0) > 0]
     st.caption(f"{len(df_c):,} pacientes".replace(",", "."))
     st.dataframe(limitar_filas(df_c), hide_index=True, width="stretch", height=520)
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  CRUCE CON LA BASE DE ASIGNACIÓN
+# ─────────────────────────────────────────────────────────────────────────────
+ARCHIVO_ASIGNACION = Path(__file__).parent / "data" / "asignacion.enc"
+
+
+def fmt_num(n) -> str:
+    return f"{int(n):,}".replace(",", ".")
+
+
+st.divider()
+st.subheader("Cruce con asignación")
+st.markdown(
+    '<p class="nota">Une el resultado anterior con la base de asignación de enfermeros por '
+    'número de caso, para ver el informe por mes, programa y enfermero(a) asignado.</p>',
+    unsafe_allow_html=True,
+)
+
+if not ARCHIVO_ASIGNACION.exists():
+    st.info("La página todavía no tiene la base de asignación. Se carga con **actualizar_asignacion.bat**.")
+    st.stop()
+
+base_asig = st.session_state.get("asignacion")
+with st.form("form_cruce", border=False):
+    clave = None
+    if base_asig is None:
+        clave = st.text_input("Contraseña de la base de asignación", type="password",
+                              help="La base está cifrada porque contiene números de caso. "
+                                   "Se pide una sola vez por sesión.")
+    cruzar = st.form_submit_button("🔗 Cruzar con asignación", type="primary", width="stretch")
+
+if cruzar:
+    with st.spinner("Cruzando con la base de asignación..."):
+        try:
+            if base_asig is None:
+                base_asig = asg.descifrar(ARCHIVO_ASIGNACION.read_bytes(), clave or "")
+                st.session_state["asignacion"] = base_asig
+            st.session_state["cruce"] = asg.cruzar(reporte, base_asig)
+            st.session_state.pop("excel_cruce", None)
+        except ValueError as e:
+            st.error(str(e))
+            st.stop()
+    st.rerun()  # oculta el campo de contraseña ya usado
+
+cruce = st.session_state.get("cruce")
+if not cruce:
+    st.stop()
+
+det_total = cruce["detalle"]
+periodos = sorted(det_total[asg.COL_PERIODO].unique())
+st.caption(f"Base de asignación: {fmt_num(len(det_total))} asignaciones · periodos "
+           f"{periodos[0]} a {periodos[-1]}. El resultado de cada caso es el de su último "
+           f"seguimiento (fecha de corte {reporte['fecha_corte']:%d/%m/%Y}).")
+
+# Filtros: año → mes → programa → enfermero (cada uno limita las opciones del siguiente)
+c1, c2, c3, c4 = st.columns([1, 2, 2, 2])
+anos = sorted(det_total[asg.COL_ANO].unique(), reverse=True)
+sel_ano = c1.selectbox("Año", anos, key="f_ano")
+meses_ano = sorted(det_total.loc[det_total[asg.COL_ANO] == sel_ano, asg.COL_MES].unique())
+sel_meses = c2.multiselect("Mes de asignación", meses_ano, default=[meses_ano[-1]],
+                           format_func=asg.nombre_mes, key=f"f_meses_{sel_ano}", placeholder="Todos")
+base_f = asg.filtrar({"d": det_total}, sel_ano, sel_meses)["d"]
+sel_prog = c3.multiselect("Programa", sorted(base_f[asg.COL_PROGRAMA].dropna().unique()),
+                          key="f_programas", placeholder="Todos")
+base_f = asg.filtrar({"d": base_f}, programas=sel_prog)["d"]
+sel_enf = c4.multiselect("Enfermero(a)", sorted(base_f[asg.COL_ENFERMERO].dropna().unique()),
+                         key="f_enfermeros", placeholder="Todos")
+
+vista_c = asg.filtrar(cruce, sel_ano, sel_meses, sel_prog, sel_enf)
+det_c, hall_c = vista_c["detalle"], vista_c["hallazgos"]
+informe = asg.por_enfermero(det_c, hall_c)
+
+if det_c.empty:
+    st.warning("No hay asignaciones con estos filtros.")
+    st.stop()
+
+resultado = det_c[asg.COL_RESULTADO]
+validados = resultado.isin([asg.RES_SIN_HALL, asg.RES_CON_HALL]).sum()
+con_hall = (resultado == asg.RES_CON_HALL).sum()
+k1, k2, k3, k4, k5, k6 = st.columns(6)
+k1.metric("Casos asignados", fmt_num(len(det_c)))
+k2.metric("Casos validados", fmt_num(validados))
+k3.metric("Con hallazgos", fmt_num(con_hall),
+          f"{con_hall / validados * 100:.1f}%" if validados else None, delta_color="off")
+k4.metric("Hallazgos", fmt_num(len(hall_c)))
+k5.metric("Severidad alta", fmt_num((hall_c["Severidad"] == val.ALTA).sum()))
+k6.metric("Sin seguimiento / no en BD",
+          f"{fmt_num((resultado == asg.RES_SIN_SEG).sum())} / {fmt_num((resultado == asg.RES_NO_BD).sum())}")
+if len(sel_meses) != 1:
+    st.caption("Con varios meses, un caso cuenta una vez por cada mes en que estuvo asignado.")
+
+COLOR_RESULTADO = {asg.RES_CON_HALL: "#f8cbad", asg.RES_SIN_SEG: "#ffe699",
+                   asg.RES_NO_BD: "#d9d9d9", asg.RES_SIN_HALL: "#c6efce"}
+t_enf, t_casos, t_hall = st.tabs(["Por enfermero", "Casos asignados", "Hallazgos"],
+                                 key="pestana_cruce", on_change="rerun")
+with t_enf:
+    st.dataframe(informe, hide_index=True, width="stretch",
+                 column_config={"% con hallazgos": st.column_config.NumberColumn(format="%.1f%%")})
+with t_casos:
+    ver_res = st.multiselect("Resultado", list(COLOR_RESULTADO), key="f_resultado", placeholder="Todos")
+    det_v = det_c[det_c[asg.COL_RESULTADO].isin(ver_res)] if ver_res else det_c
+    st.caption(f"{fmt_num(len(det_v))} casos")
+    st.dataframe(
+        limitar_filas(det_v).style.map(
+            lambda s: f"background-color: {COLOR_RESULTADO.get(s, '')}; color: #1B2430",
+            subset=[asg.COL_RESULTADO]),
+        hide_index=True, width="stretch", height=520,
+        column_config={"Fecha asignado": st.column_config.DateColumn(format="DD/MM/YYYY"),
+                       "Último seguimiento": st.column_config.TextColumn()},
+    )
+with t_hall:
+    if hall_c.empty:
+        st.success("Los casos filtrados no tienen hallazgos.")
+    else:
+        st.caption(f"{fmt_num(len(hall_c))} hallazgos")
+        st.dataframe(
+            limitar_filas(hall_c).style.map(
+                lambda s: f"background-color: {COLOR_SEVERIDAD.get(s, '')}; color: #1B2430",
+                subset=["Severidad"]),
+            hide_index=True, width="stretch", height=520,
+            column_config={
+                "Fecha llamada": st.column_config.DatetimeColumn(format="DD/MM/YYYY HH:mm"),
+                "Hallazgo": st.column_config.TextColumn(width="large"),
+                "DETALLE": st.column_config.TextColumn(width="large"),
+            },
+        )
+
+# El Excel del cruce se genera a pedido (con los filtros actuales)
+firma = (sel_ano, tuple(sel_meses), tuple(sel_prog), tuple(sel_enf))
+excel_c = st.session_state.get("excel_cruce")
+if excel_c is None or excel_c[0] != firma:
+    if st.button("Preparar Excel del cruce (con los filtros actuales)", width="stretch"):
+        with st.spinner("Generando Excel..."):
+            st.session_state["excel_cruce"] = (firma, asg.exportar_excel(informe, det_c, hall_c))
+        st.rerun()
+else:
+    st.download_button("⬇ Descargar Excel del cruce", data=excel_c[1],
+                       file_name=asg.nombre_archivo_excel(sel_ano, sel_meses),
+                       mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                       type="primary", width="stretch")
