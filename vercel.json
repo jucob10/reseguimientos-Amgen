@@ -2,6 +2,6 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "echo sin dependencias",
-  "buildCommand": "rm -rf dist && mkdir -p dist/scripts dist/data && cp web/index.html app.py Manual_de_usuario_Reseguimientos.pdf dist/ && cp scripts/consolidar_data.py scripts/validaciones.py scripts/asignacion.py dist/scripts/ && (cp data/asignacion.enc dist/data/ 2>/dev/null || true)",
+  "buildCommand": "sh build.sh",
   "outputDirectory": "dist"
 }
