@@ -7,15 +7,129 @@
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🩺</text></svg>" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@stlite/browser@1.12.0/build/stlite.css" />
     <style>
-      html, body { margin: 0; background: #0E1117; color: #E6EAF0; }
+      :root {
+        --amgen: #0063c3;        /* azul de marca, del SVG oficial de amgen.co */
+        --fondo: #0e1117;        /* mismo fondo del tema de la página */
+        --panel: rgba(26, 34, 48, 0.94);
+        --borde: rgba(255, 255, 255, 0.09);
+        --texto: #e6eaf0;
+        --texto-suave: #9aa7b8;
+      }
+      html, body { margin: 0; background: var(--fondo); color: var(--texto); }
+
+      /* Logo: sobre fondo oscuro va en blanco (el azul #0063C3 contra este fondo
+         pierde contraste); se descubre de izquierda a derecha, como si se imprimiera. */
+      .amgen-logo { display: block; color: #fff; }
+      .imprimiendo { animation: imprimir 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+      @keyframes imprimir {
+        0%   { clip-path: inset(0 100% 0 0); opacity: 1; }
+        45%  { clip-path: inset(0 0 0 0); }
+        80%  { clip-path: inset(0 0 0 0); opacity: 1; }
+        100% { clip-path: inset(0 0 0 0); opacity: 0; }
+      }
+      /* Línea azul que recorre por debajo del logo */
+      .amgen-linea {
+        height: 2px; border-radius: 2px; overflow: hidden; position: relative;
+        background: rgba(255, 255, 255, 0.08);
+      }
+      .amgen-linea::after {
+        content: ""; position: absolute; inset: 0; width: 45%;
+        background: linear-gradient(90deg, transparent, var(--amgen), rgba(120, 190, 255, 0.9), transparent);
+        animation: recorrer 1.4s ease-in-out infinite;
+      }
+      @keyframes recorrer {
+        from { transform: translateX(-100%); }
+        to   { transform: translateX(225%); }
+      }
+
+      /* Pantalla de carga inicial (mientras se descarga Python en el navegador) */
+      #carga-inicial {
+        position: fixed; inset: 0; z-index: 100000;
+        display: grid; place-items: center; background: var(--fondo);
+        transition: opacity 0.45s ease, visibility 0.45s;
+      }
+      #carga-inicial.oculto { opacity: 0; visibility: hidden; }
+      #carga-inicial .contenido { display: grid; gap: 18px; justify-items: center; text-align: center; padding: 0 16px; }
+      #carga-inicial .amgen-linea { width: 180px; }
+      #carga-inicial .titulo { font: 600 15px/1.4 "Source Sans Pro", "Segoe UI", sans-serif; letter-spacing: 0.14em; text-transform: uppercase; color: var(--texto); margin-top: 4px; }
+      #carga-inicial .detalle { font: 14px/1.4 "Source Sans Pro", "Segoe UI", sans-serif; color: var(--texto-suave); }
+
+      /* Tarjeta flotante mientras la página procesa: no tapa la barra de avance */
+      #carga-ocupado {
+        position: fixed; right: 24px; bottom: 24px; z-index: 99999;
+        display: grid; gap: 10px; justify-items: center;
+        padding: 16px 22px 14px; border-radius: 14px;
+        background: var(--panel); border: 1px solid var(--borde);
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+        backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+        opacity: 0; visibility: hidden; transform: translateY(10px);
+        transition: opacity 0.25s ease, transform 0.25s ease, visibility 0.25s;
+      }
+      #carga-ocupado.visible { opacity: 1; visibility: visible; transform: none; }
+      #carga-ocupado .amgen-linea { width: 118px; }
+      #carga-ocupado .texto { font: 600 12px/1 "Source Sans Pro", "Segoe UI", sans-serif; letter-spacing: 0.12em; text-transform: uppercase; color: var(--texto-suave); }
+
+      @media (max-width: 600px) {
+        #carga-ocupado { right: 12px; bottom: 12px; padding: 12px 16px 10px; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .imprimiendo, .amgen-linea::after { animation: none; }
+      }
     </style>
   </head>
   <body>
+    <!-- Logotipo de Amgen: SVG oficial de amgen.co (el mismo del proyecto "cambios codigos") -->
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+      <symbol id="logo-amgen" viewBox="0 0 1781.72 454.46">
+        <path fill="currentColor" d="m1121.17,153.25c-22.02-30.83-51.96-49.32-93.36-49.32-67.82,0-123.3,55.49-123.3,124.18s55.49,124.18,123.3,124.18c49.32,0,91.6-29.06,110.97-71.34h-126.83v-102.17h232.51V20.26h206.97v102.17h-108.33v56.37h108.33v102.17h-108.33v52.84h108.33v99.52c3.52,0-206.97,0-206.97,0v-149.72c-24.66,112.73-115.38,170.86-216.66,170.86s-184.95-59.89-208.73-164.7v145.32h-101.28v-241.32s-59.01,51.96-59.01,241.32h-104.81c0-189.36-59.01-241.32-59.01-241.32v241.32h-102.17V15.85c117.14,0,194.64,132.11,213.14,209.61,18.5-77.5,96-209.61,213.14-209.61v139.16C839.34,62.53,931.82,0,1028.7,0s185.83,74.86,204.33,153.25h-111.85Z" />
+        <path fill="currentColor" d="m1676.04,435.08c-14.97-113.61-89.83-194.64-89.83-194.64v194.64h-108.33V22.02c23.78,0,110.09,46.68,198.17,173.5V22.02h105.69v412.18h-105.69v.88Z" />
+        <path fill="currentColor" d="m133.87,331.16c-2.64,11.45-21.14,74.86-28.18,103.93H0c14.09-51.96,41.39-140.92,70.46-200.81,28.18-59.01,63.41-124.18,122.42-168.22,27.3-20.26,79.27-59.89,176.15-51.08v420.11h-102.17v-103.93h-132.99Zm132.99-96v-97.76c-32.59,22.9-67.82,65.17-88.95,97.76h88.95Z" />
+      </symbol>
+    </svg>
+
+    <div id="carga-inicial" role="status" aria-live="polite">
+      <div class="contenido">
+        <svg class="amgen-logo imprimiendo" width="220" height="56" aria-label="Amgen" role="img"><use href="#logo-amgen" /></svg>
+        <div class="amgen-linea"></div>
+        <div class="titulo">Reseguimientos</div>
+        <div class="detalle">Preparando la página, puede tardar unos segundos…</div>
+      </div>
+    </div>
+
+    <div id="carga-ocupado" role="status" aria-live="polite">
+      <svg class="amgen-logo imprimiendo" width="118" height="30" aria-hidden="true"><use href="#logo-amgen" /></svg>
+      <div class="amgen-linea"></div>
+      <div class="texto">Procesando…</div>
+    </div>
+
     <div id="root"></div>
     <script type="module">
       // La app de Streamlit (app.py) corre completa dentro del navegador con stlite (Pyodide).
       // Los archivos que sube el usuario no salen de su equipo.
       import { mount } from "https://cdn.jsdelivr.net/npm/@stlite/browser@1.12.0/build/stlite.js";
+
+      // ── Indicadores de carga con el logo de Amgen ──
+      // Pantalla inicial: hasta que la página muestra su contenido (casillas para subir archivos).
+      // Tarjeta "Procesando": mientras Streamlit está ejecutando (ícono "Running..."),
+      // con una espera corta para que no parpadee en acciones rápidas como los filtros.
+      const inicial = document.getElementById("carga-inicial");
+      const ocupado = document.getElementById("carga-ocupado");
+      let lista = false, temporizador = null;
+
+      function revisar() {
+        if (!lista && document.querySelector('[data-testid="stFileUploader"], [data-testid="stException"]')) {
+          lista = true;
+          inicial.classList.add("oculto");
+        }
+        const corriendo = lista && document.querySelector('[data-testid="stStatusWidgetRunningIcon"]');
+        if (corriendo && !temporizador && !ocupado.classList.contains("visible")) {
+          temporizador = setTimeout(() => { ocupado.classList.add("visible"); temporizador = null; }, 400);
+        } else if (!corriendo) {
+          clearTimeout(temporizador); temporizador = null;
+          ocupado.classList.remove("visible");
+        }
+      }
+      new MutationObserver(revisar).observe(document.body, { childList: true, subtree: true });
 
       const files = {
         "app.py": { url: "./app.py" },
